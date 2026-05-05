@@ -12,22 +12,10 @@ import { ExprCompiler } from "./compile/exprCompiler";
 import { FunctionCompiler } from "./compile/functionCompiler";
 import { ModuleCompiler } from "./compile/moduleCompiler";
 import { StmtCompiler } from "./compile/stmtCompiler";
-import { generateROM, generateVM } from "../templateFactory";
 
 export const MAIN_LABEL = "__TOPLEVELCODE__";
 
 const outputDir = "./output";
-
-const ROM_STRING_SIZE = 8000; // doing it safe and 8KB not 8KiB
-const ROM_TEMPLATE_OVERHEAD = `iN,iB,oN,oB=input.getNumber,input.getBool,output.setNumber,output.setBool
-ID=99
-data={}
-function onTick()
-local sel=iN(31)
-if sel~=ID then return end
-local idx=iN(32)
-oN(1,data[idx]or 0)
-end`.length;
 
 export class Codegen {
 	private irBuilder = new IRBuilder();
@@ -71,17 +59,28 @@ export class Codegen {
 		fs.writeFileSync(asmFile, asm);
 
 		const bytecode = new Assembler().assemble(asm);
-		const chunks = this.chunkBytecode(bytecode);
 
-		chunks.forEach((chunk, i) => {
-			const rom = generateROM(i + 1, chunk);
-			fs.writeFileSync(path.resolve(`${outputDir}/ROM${i + 1}.lua`), rom);
+		const binFile = path.resolve(`${outputDir}/pgrm.bin`);
+		const binary = this.toBinary(bytecode);
+		fs.writeFileSync(binFile, binary);
+
+		$info(`Generated Binary with the size of ${bytecode.length} bytes`);
+	}
+
+	private toBinary(bytecode: number[]): Buffer {
+		const MAGIC = 0xaa55; // tribute to BIOS magic
+		const VERSION = 1;
+
+		const header = Buffer.alloc(6);
+		header.writeUint16LE(MAGIC, 0);
+		header.writeUint32LE(VERSION, 2);
+
+		const body = Buffer.alloc(bytecode.length * 4);
+		bytecode.forEach((val, i) => {
+			body.writeFloatLE(val, i * 4);
 		});
 
-		const vm = generateVM(chunks.map((c) => c.length));
-		fs.writeFileSync(path.resolve(`${outputDir}/VM.lua`), vm);
-
-		$info(`Produced ${bytecode.length} floats spread across ${chunks.length} ROM(s)`);
+		return Buffer.concat([header, body]);
 	}
 
 	private compileSourceFile(src: ts.SourceFile) {
@@ -94,29 +93,6 @@ export class Codegen {
 		}
 
 		this.compileToplevel(src.statements);
-	}
-
-	private chunkBytecode(bytecode: number[]): number[][] {
-		const chunks: number[][] = [];
-		let current: number[] = [];
-		let currentSize = ROM_TEMPLATE_OVERHEAD;
-
-		for (const val of bytecode) {
-			const valStr = val.toString();
-			const cost = valStr.length + 1;
-
-			if (currentSize + cost > ROM_STRING_SIZE) {
-				chunks.push(current);
-				current = [];
-				currentSize = ROM_TEMPLATE_OVERHEAD;
-			}
-
-			current.push(val);
-			currentSize += cost;
-		}
-
-		if (current.length > 0) chunks.push(current);
-		return chunks;
 	}
 
 	private compileToplevel(statements: ts.NodeArray<ts.Statement>) {

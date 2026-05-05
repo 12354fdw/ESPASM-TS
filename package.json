@@ -1,15 +1,14 @@
 {
-  "name": "swasm-ts",
+  "name": "espasm-ts",
   "version": "0.1.0",
   "description": "TypeScript to SWASM bytecode compiler",
   "main": "dist/index.js",
   "bin": {
-    "swasm": "dist/compiler/compiler.js"
+    "espasm": "dist/compiler/compiler.js"
   },
   "scripts": {
     "compiler": "ts-node compiler/compiler.ts",
-    "build": "tsc",
-	"dbg": "ts-node debug/debug.ts"
+    "build": "tsc"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
